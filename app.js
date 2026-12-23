@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 const money = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const grid=document.querySelector('#product-grid'), cart=new Map();
+const grid=document.querySelector('#product-grid'), featuredGrid=document.querySelector('#featured-grid'), featuredSection=document.querySelector('#destaques'), cart=new Map();
 let products=[],filter='todos',admin=false,user=null,editingProduct=null,editingVariants=[];
 async function loadProducts(){
  const {data,error}=await supabase.from('products').select('*,product_variants(*),product_images(*)').eq('is_active',true).order('created_at',{ascending:false});
@@ -13,13 +13,15 @@ async function loadProducts(){
 }
 function renderProducts(){
  const list=products.filter(p=>filter==='todos'||p.category===(filter==='infantil'?'infant':filter==='adulto'?'adult':filter)||p.model===filter).sort((a,b)=>Number(Boolean(b.featured))-Number(Boolean(a.featured)));
- grid.innerHTML=list.length?list.map(p=>{
+ const featured=list.filter(p=>p.featured);if(featuredGrid&&featuredSection){featuredSection.hidden=!featured.length;featuredGrid.innerHTML=featured.map(renderProductCard).join('')}
+ grid.innerHTML=list.length?list.map(renderProductCard).join(''):'<p>Nenhum produto disponível no momento. ♡';
+}
+function renderProductCard(p){
   const v=(p.product_variants||[]).find(x=>x.is_active)||p.product_variants?.[0]||{};
   const img=p.product_images?.find(x=>x.is_primary)?.url||p.product_images?.[0]?.url;
   const prints=[...new Set((p.product_variants||[]).filter(x=>x.is_active).map(x=>x.print_name).filter(Boolean))];
   return `<article class="product-card"><div class="product-image">${img?`<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy">`:'<div class="product-garment"></div>'}<span class="tag">${p.featured?'DESTAQUE':p.category==='infant'?'INFANTIL':'PIJAMANDO'}</span></div><div class="product-info"><h3>${esc(p.name)}</h3><p>${p.category==='infant'?'Infantil':'Adulto'} · ${p.model==='long'?'Longo':p.model==='regata'?'Regata':'Short'}</p>${p.description?`<p class="product-description">${esc(p.description)}</p>`:''}<p>${prints.length?prints.length+' estampas disponíveis':'Escolha tamanho e quantidade'}</p><div class="price-row"><strong>A partir de ${money(v.retail_price)}</strong><button class="add-button" data-choose="${p.id}">Escolher</button></div></div></article>`;
- }).join(''):'<p>Nenhum produto disponível no momento. ♡</p>';
-}
+ }
 function qty(){return [...cart.values()].reduce((s,x)=>s+x.qty,0)}
 function renderCart(){
  const q=qty(),wholesale=q>=10;
@@ -104,7 +106,7 @@ function slug(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowe
 async function loadAdmin(){const {data,error}=await supabase.from('products').select('id,name,is_active,featured').order('created_at',{ascending:false});const box=document.querySelector('#admin-products');if(error){box.textContent=error.message;return}box.innerHTML=(data||[]).map(p=>`<div class="admin-item"><strong>${esc(p.name)}</strong><span><button class="admin-action secondary" data-edit="${p.id}">Editar</button> <button class="admin-action secondary" data-feature="${p.id}" data-featured="${p.featured}">${p.featured?'★ Em destaque':'☆ Destacar'}</button> <button class="admin-action secondary" data-toggle="${p.id}" data-active="${p.is_active}">${p.is_active?'Desativar':'Ativar'}</button></span></div>`).join('')||'Nenhum produto cadastrado.'}
 document.querySelector('#admin-products').onclick=async e=>{
  const edit=e.target.closest('[data-edit]');if(edit){await beginEdit(edit.dataset.edit);return}
- const feature=e.target.closest('[data-feature]');if(feature){const featured=feature.dataset.featured!=='true';const {error}=await supabase.from('products').update({featured}).eq('id',feature.dataset.feature);if(error)alert('Não foi possível atualizar o destaque: '+error.message);await loadAdmin();await loadProducts();return}
+ const feature=e.target.closest('[data-feature]');if(feature){const featured=feature.dataset.featured!=='true';feature.disabled=true;const {data,error}=await supabase.from('products').update({featured}).eq('id',feature.dataset.feature).select('id,featured').maybeSingle();if(error){alert('Não foi possível atualizar o destaque: '+error.message);feature.disabled=false;return}if(!data){alert('Nenhum produto foi atualizado. Confira se você continua conectada como administradora.');feature.disabled=false;return}alert(data.featured?'Produto colocado na seção Em destaque!':'Produto removido da seção Em destaque.');await loadAdmin();await loadProducts();return}
  const b=e.target.closest('[data-toggle]');if(!b)return;
  const {error}=await supabase.from('products').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);
  if(error)alert(error.message);await loadAdmin();await loadProducts()
