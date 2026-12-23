@@ -3,7 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f8dce7" />
+    <meta name="theme-color" content="#f4d4df" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="PIJAMANDO" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
     <meta name="description" content="PIJAMANDO — pijamas confortáveis para todos os momentos." />
     <title>PIJAMANDO | Vista seu conforto</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -52,6 +59,7 @@
     <footer><a class="brand" href="#"><span class="brand-mark">P</span><span>PIJAMANDO</span></a><span>Feito com carinho para seus momentos de descanso. ♡</span><small>© 2026 PIJAMANDO</small></footer>
     <div class="cart-backdrop" id="cart-backdrop"></div>
     <aside class="cart-drawer" id="cart-drawer" aria-label="Carrinho de compras" aria-hidden="true"><div class="cart-head"><div><span class="eyebrow">SEU PEDIDO</span><h2>Minha sacola</h2></div><button id="close-cart" class="close-button" aria-label="Fechar">×</button></div><div id="cart-items" class="cart-items"></div><div class="cart-foot"><div class="wholesale-hint" id="wholesale-hint">Adicione 10 peças para liberar o preço de atacado.</div><div class="total-line"><span>Total estimado</span><strong id="cart-total">R$ 0,00</strong></div><button id="checkout" class="primary-button checkout-button">Finalizar pelo WhatsApp →</button><small>O pagamento e a entrega serão combinados com nosso atendimento.</small></div></aside>
+    <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(err=>console.warn("PWA indisponível",err)));}</script>
     <script type="module" src="/app.js"></script>
   </body>
 </html>
