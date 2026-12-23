@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f8dce7" />
+    <meta name="description" content="PIJAMANDO — pijamas confortáveis para todos os momentos." />
+    <title>PIJAMANDO | Vista seu conforto</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="announcement">✨ Conforto que abraça — conheça a coleção PIJAMANDO</div>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="PIJAMANDO início"><span class="brand-mark">P</span><span>PIJA<span class="brand-light">MANDO</span></span></a>
+      <nav class="main-nav"><a href="#colecao">Coleção</a><a href="#atacado">Atacado</a><a href="#sobre">Nossa essência</a></nav>
+      <button class="cart-button" id="open-cart" aria-label="Abrir carrinho">Sacola <span id="cart-count">0</span></button>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">SEU MOMENTO DE PAZ</span>
+          <h1>Vista seu <em>conforto.</em><br>Viva seu momento.</h1>
+          <p>Pijamas feitos para acompanhar suas pausas, seus sonhos e os melhores momentos em casa.</p>
+          <a class="primary-button" href="#colecao">Explorar coleção <span>→</span></a>
+          <div class="hero-note"><span>♡</span> Maciez, carinho e estilo em cada detalhe.</div>
+        </div>
+        <div class="hero-art" aria-label="Ilustração de pijama em tons rosados">
+          <div class="sun"></div><div class="hero-pill">CONFORTO É SE SENTIR EM CASA</div>
+          <div class="hanger">✳</div>
+          <div class="shirt"><div class="collar"></div><div class="pocket">♡</div><div class="shirt-seam"></div></div>
+          <div class="pants"><span></span><span></span></div>
+          <div class="flower flower-one">✿</div><div class="flower flower-two">✿</div>
+          <div class="art-caption">feito para<br><strong>desacelerar.</strong></div>
+        </div>
+      </section>
+      <section class="benefits">
+        <div><span>♡</span><p><strong>Conforto de verdade</strong><small>Para todos os dias</small></p></div>
+        <div><span>✿</span><p><strong>Modelos para todos</strong><small>Adulto e infantil</small></p></div>
+        <div><span>✧</span><p><strong>Preço especial no atacado</strong><small>A partir de 10 peças</small></p></div>
+      </section>
+      <section class="collection section-wrap" id="colecao">
+        <div class="section-heading"><div><span class="eyebrow">ESCOLHA SEU FAVORITO</span><h2>Nossa coleção</h2></div><p>Peças para transformar<br>o descanso em ritual.</p></div>
+        <div class="filters" id="filters"><button class="filter active" data-filter="todos">Todos</button><button class="filter" data-filter="adulto">Adulto</button><button class="filter" data-filter="infantil">Infantil</button><button class="filter" data-filter="curto">Short</button><button class="filter" data-filter="longo">Longo</button></div>
+        <div class="product-grid" id="product-grid"></div>
+      </section>
+      <section class="wholesale" id="atacado"><div class="wholesale-flower">✿</div><div><span class="eyebrow">PARA REVENDEDORES E LOJISTAS</span><h2>Mais peças,<br><em>mais vantagens.</em></h2><p>Comprando 10 peças ou mais, você recebe automaticamente nossos preços especiais de atacado.</p><a class="light-button" href="#colecao">Montar meu pedido →</a></div><div class="wholesale-stamp">10+<small>PEÇAS</small></div></section>
+      <section class="about section-wrap" id="sobre"><span class="eyebrow">NOSSA ESSÊNCIA</span><h2>O melhor do dia<br>pode ser <em>chegar em casa.</em></h2><p>Na PIJAMANDO, acreditamos que conforto também é uma forma de carinho. Escolha seu favorito e aproveite cada momento.</p></section>
+    </main>
+    <footer><a class="brand" href="#"><span class="brand-mark">P</span><span>PIJAMANDO</span></a><span>Feito com carinho para seus momentos de descanso. ♡</span><small>© 2026 PIJAMANDO</small></footer>
+    <div class="cart-backdrop" id="cart-backdrop"></div>
+    <aside class="cart-drawer" id="cart-drawer" aria-label="Carrinho de compras" aria-hidden="true"><div class="cart-head"><div><span class="eyebrow">SEU PEDIDO</span><h2>Minha sacola</h2></div><button id="close-cart" class="close-button" aria-label="Fechar">×</button></div><div id="cart-items" class="cart-items"></div><div class="cart-foot"><div class="wholesale-hint" id="wholesale-hint">Adicione 10 peças para liberar o preço de atacado.</div><div class="total-line"><span>Total estimado</span><strong id="cart-total">R$ 0,00</strong></div><button id="checkout" class="primary-button checkout-button">Finalizar pelo WhatsApp →</button><small>O pagamento e a entrega serão combinados com nosso atendimento.</small></div></aside>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
