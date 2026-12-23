@@ -4,7 +4,7 @@ const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env
 const money = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const grid=document.querySelector('#product-grid'), cart=new Map();
-let products=[],filter='todos',admin=false,user=null;
+let products=[],filter='todos',admin=false,user=null,editingProduct=null,editingVariants=[];
 async function loadProducts(){
  const {data,error}=await supabase.from('products').select('*,product_variants(*),product_images(*)').eq('is_active',true).order('created_at',{ascending:false});
  if(error){console.error(error);grid.innerHTML='<p>Não foi possível carregar os produtos.</p>';return}
@@ -53,28 +53,71 @@ const btn=document.createElement('button');btn.className='admin-entry';btn.textC
 const panel=document.createElement('section');panel.className='admin-panel';panel.innerHTML=`
 <div class="admin-wrap"><div class="admin-top"><div><span class="eyebrow">GESTÃO DA LOJA</span><h2>Administração PIJAMANDO</h2><p id="admin-status">Acesso do administrador</p></div><button class="admin-action secondary" id="admin-close">Fechar</button></div>
 <div id="admin-login" class="admin-card"><h3>Entrar</h3><form id="login-form"><div class="admin-grid"><label>E-mail<input name="email" type="email" required value="pijamandocontatoloja@gmail.com"></label><label>Senha<input name="password" type="password" required></label></div><p><button class="admin-action">Entrar</button></p></form></div>
-<div id="admin-content" class="admin-hidden"><div class="admin-card"><h3>Cadastrar produto</h3><form id="product-form"><div class="admin-grid">
+<div id="admin-content" class="admin-hidden"><div class="admin-card"><h3 id="product-form-title">Cadastrar produto</h3><form id="product-form"><input type="hidden" name="edit_id"><div class="admin-grid">
 <label>Nome<input name="name" required></label><label>Categoria<select name="category"><option value="adult">Adulto</option><option value="infant">Infantil</option></select></label>
 <label>Modelo<select name="model"><option value="short">Short</option><option value="long">Longo</option><option value="regata">Regata</option></select></label><label>Tecido<input name="fabric"></label><label style="grid-column:1/-1">Descrição do produto<textarea name="description" rows="4" placeholder="Descreva o modelo, o conforto e os detalhes do pijama."></textarea></label>
 <label>Preço varejo<input name="retail" type="number" step=".01" min="0" required></label><label>Preço atacado<input name="wholesale" type="number" step=".01" min="0" required></label>
-<label>Estampas (separadas por vírgula)<input name="prints" placeholder="Floral rosa, Corações, Poá" required></label><label>Tamanhos (separados por vírgula)<input name="sizes" placeholder="P, M, G, GG" required></label><label>Foto principal<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><div style="grid-column:1/-1"><strong>Foto de cada estampa</strong><p style="font-size:12px;color:#8a6877">Escolha uma imagem para cada estampa. O nome pode ser Estampa 1, Floral, Azul etc.</p><div id="print-photo-fields" class="admin-grid"></div></div><div style="grid-column:1/-1"><strong>Quantidade por estampa e tamanho</strong><p style="font-size:12px;color:#8a6877">Informe o estoque de cada combinação individualmente.</p><div id="stock-matrix" style="overflow:auto"></div></div></div><p><button class="admin-action">Salvar produto</button></p></form></div>
+<label>Estampas (separadas por vírgula)<input name="prints" placeholder="Floral rosa, Corações, Poá" required></label><label>Tamanhos (separados por vírgula)<input name="sizes" placeholder="P, M, G, GG" required></label><label>Foto principal<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><div style="grid-column:1/-1"><strong>Foto de cada estampa</strong><p style="font-size:12px;color:#8a6877">Escolha uma imagem para cada estampa. O nome pode ser Estampa 1, Floral, Azul etc.</p><div id="print-photo-fields" class="admin-grid"></div></div><div style="grid-column:1/-1"><strong>Quantidade por estampa e tamanho</strong><p style="font-size:12px;color:#8a6877">Informe o estoque de cada combinação individualmente.</p><div id="stock-matrix" style="overflow:auto"></div></div></div><p><button class="admin-action" id="save-product-button">Salvar produto</button> <button type="button" class="admin-action secondary admin-hidden" id="cancel-edit-button">Cancelar edição</button></p></form></div>
 <div class="admin-card"><h3>Produtos cadastrados</h3><div id="admin-products"></div></div><button class="admin-action secondary" id="admin-signout">Sair</button></div></div>`;document.body.append(panel);
 btn.onclick=()=>{panel.classList.add('open');refreshAuth()};document.querySelector('#admin-close').onclick=()=>panel.classList.remove('open');
 async function refreshAuth(){const {data}=await supabase.auth.getUser();user=data.user||null;let profile=null;if(user){const r=await supabase.from('profiles').select('role').eq('id',user.id).maybeSingle();profile=r.data}admin=profile?.role==='admin';document.querySelector('#admin-login').classList.toggle('admin-hidden',admin);document.querySelector('#admin-content').classList.toggle('admin-hidden',!admin);document.querySelector('#admin-status').textContent=admin?'Administrador conectado': 'Entre com o e-mail administrador';if(admin)loadAdmin()}
 document.querySelector('#login-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithPassword({email:f.get('email'),password:f.get('password')});if(error)return alert(error.message);await refreshAuth()};
 document.querySelector('#admin-signout').onclick=async()=>{await supabase.auth.signOut();await refreshAuth()};
 function slug(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
-async function loadAdmin(){const {data,error}=await supabase.from('products').select('id,name,is_active').order('created_at',{ascending:false});const box=document.querySelector('#admin-products');if(error){box.textContent=error.message;return}box.innerHTML=(data||[]).map(p=>`<div class="admin-item"><strong>${esc(p.name)}</strong><button class="admin-action secondary" data-toggle="${p.id}" data-active="${p.is_active}">${p.is_active?'Desativar':'Ativar'}</button></div>`).join('')||'Nenhum produto cadastrado.'}
-document.querySelector('#admin-products').onclick=async e=>{const b=e.target.closest('[data-toggle]');if(!b)return;const {error}=await supabase.from('products').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);if(error)alert(error.message);await loadAdmin();await loadProducts()};
+async function loadAdmin(){const {data,error}=await supabase.from('products').select('id,name,is_active').order('created_at',{ascending:false});const box=document.querySelector('#admin-products');if(error){box.textContent=error.message;return}box.innerHTML=(data||[]).map(p=>`<div class="admin-item"><strong>${esc(p.name)}</strong><span><button class="admin-action secondary" data-edit="${p.id}">Editar</button> <button class="admin-action secondary" data-toggle="${p.id}" data-active="${p.is_active}">${p.is_active?'Desativar':'Ativar'}</button></span></div>`).join('')||'Nenhum produto cadastrado.'}
+document.querySelector('#admin-products').onclick=async e=>{
+ const edit=e.target.closest('[data-edit]');if(edit){await beginEdit(edit.dataset.edit);return}
+ const b=e.target.closest('[data-toggle]');if(!b)return;
+ const {error}=await supabase.from('products').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);
+ if(error)alert(error.message);await loadAdmin();await loadProducts()
+};
+async function beginEdit(id){
+ const {data:p,error}=await supabase.from('products').select('*,product_variants(*),product_images(*)').eq('id',id).single();
+ if(error||!p)return alert(error?.message||'Produto não encontrado.');
+ editingProduct=p;editingVariants=p.product_variants||[];
+ const form=document.querySelector('#product-form');
+ form.elements.edit_id.value=p.id;form.elements.name.value=p.name||'';
+ form.elements.category.value=p.category||'adult';form.elements.model.value=p.model||'short';
+ form.elements.fabric.value=p.fabric||'';form.elements.description.value=p.description||'';
+ const active=editingVariants.filter(v=>v.is_active!==false);
+ form.elements.retail.value=active[0]?.retail_price??0;form.elements.wholesale.value=active[0]?.wholesale_price??0;
+ form.elements.prints.value=[...new Set(active.map(v=>v.print_name).filter(Boolean))].join(', ');
+ form.elements.sizes.value=[...new Set(active.map(v=>v.size).filter(Boolean))].join(', ');
+ renderStockMatrix();
+ for(const input of document.querySelectorAll('#stock-matrix [data-stock-print]')){
+  const v=active.find(x=>x.print_name===input.dataset.stockPrint&&x.size===input.dataset.stockSize);
+  if(v)input.value=v.stock_quantity??0;
+ }
+ document.querySelector('#product-form-title').textContent='Editar produto';
+ document.querySelector('#save-product-button').textContent='Salvar alterações';
+ document.querySelector('#cancel-edit-button').classList.remove('admin-hidden');
+ document.querySelector('#product-form').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function cancelEdit(){
+ editingProduct=null;editingVariants=[];const form=document.querySelector('#product-form');form.reset();
+ document.querySelector('#product-form-title').textContent='Cadastrar produto';
+ document.querySelector('#save-product-button').textContent='Salvar produto';
+ document.querySelector('#cancel-edit-button').classList.add('admin-hidden');renderStockMatrix();
+}
+document.querySelector('#cancel-edit-button').onclick=cancelEdit;
 function renderStockMatrix(){const form=document.querySelector('#product-form'),prints=String(form.elements.prints.value||'').split(',').map(x=>x.trim()).filter(Boolean),sizes=String(form.elements.sizes.value||'').split(',').map(x=>x.trim()).filter(Boolean),box=document.querySelector('#stock-matrix');if(!box)return;const photoBox=document.querySelector('#print-photo-fields');if(photoBox)photoBox.innerHTML=prints.map((p,i)=>'<label>'+esc(p)+'<input type="file" accept="image/png,image/jpeg,image/webp" data-print-image="'+esc(p)+'"></label>').join('');box.innerHTML=prints.length&&sizes.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Estampa / tamanho</th>'+sizes.map(s=>'<th style="padding:8px">'+esc(s)+'</th>').join('')+'</tr></thead><tbody>'+prints.map((p,i)=>'<tr><th style="text-align:left;padding:8px">'+esc(p)+'</th>'+sizes.map((s,j)=>'<td style="padding:5px"><input aria-label="Quantidade '+esc(p)+' '+esc(s)+'" type="number" min="0" step="1" value="0" data-stock-print="'+esc(p)+'" data-stock-size="'+esc(s)+'" style="width:76px;padding:8px;border:1px solid #e6cbd6;border-radius:8px"></td>').join('')+'</tr>').join('')+'</tbody></table>':'<p>Informe ao menos uma estampa e um tamanho.</p>';}
 document.querySelector('#product-form').elements.prints.addEventListener('input',renderStockMatrix);document.querySelector('#product-form').elements.sizes.addEventListener('input',renderStockMatrix);renderStockMatrix();
 document.querySelector('#product-form').onsubmit=async e=>{
  e.preventDefault();if(!admin)return alert('Acesso negado.');const f=new FormData(e.currentTarget),name=String(f.get('name')).trim();
- const {data:p,error}=await supabase.from('products').insert({name,slug:slug(name)+'-'+Date.now().toString(36),category:f.get('category'),model:f.get('model'),fabric:f.get('fabric')||null,description:String(f.get('description')||'').trim()||null,is_active:true}).select().single();if(error)return alert(error.message);
- const stockInputs=[...document.querySelectorAll('#stock-matrix [data-stock-print]')];const variants=stockInputs.map(input=>({product_id:p.id,size:input.dataset.stockSize,print_name:input.dataset.stockPrint,retail_price:Number(f.get('retail')),wholesale_price:Number(f.get('wholesale')),stock_quantity:Math.max(0,Math.floor(Number(input.value)||0))}));if(!variants.length)return alert('Informe as estampas e os tamanhos.');
- const vr=await supabase.from('product_variants').insert(variants);if(vr.error)return alert('Produto criado; erro nas variações: '+vr.error.message);
+ let p,error;
+ if(editingProduct){
+  const r=await supabase.from('products').update({name,category:f.get('category'),model:f.get('model'),fabric:f.get('fabric')||null,description:String(f.get('description')||'').trim()||null}).eq('id',editingProduct.id).select().single();p=r.data;error=r.error;
+ }else{
+  const r=await supabase.from('products').insert({name,slug:slug(name)+'-'+Date.now().toString(36),category:f.get('category'),model:f.get('model'),fabric:f.get('fabric')||null,description:String(f.get('description')||'').trim()||null,is_active:true}).select().single();p=r.data;error=r.error;
+ }
+ if(error)return alert(error.message);
+ const stockInputs=[...document.querySelectorAll('#stock-matrix [data-stock-print]')];
+ const variants=stockInputs.map(input=>({product_id:p.id,size:input.dataset.stockSize,print_name:input.dataset.stockPrint,retail_price:Number(f.get('retail')),wholesale_price:Number(f.get('wholesale')),stock_quantity:Math.max(0,Math.floor(Number(input.value)||0))}));
+ if(!variants.length)return alert('Informe as estampas e os tamanhos.');
+ if(editingProduct){const del=await supabase.from('product_variants').delete().eq('product_id',p.id);if(del.error)return alert('Erro ao atualizar variações: '+del.error.message);}
+ const vr=await supabase.from('product_variants').insert(variants);if(vr.error)return alert('Produto salvo; erro nas variações: '+vr.error.message);
  const file=f.get('image');if(file?.size){const ext=file.name.split('.').pop().toLowerCase(),path=p.id+'/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,file);if(up.error)alert(up.error.message);else{const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:name,is_primary:true});if(im.error)alert(im.error.message)}}const printFiles=[...document.querySelectorAll('[data-print-image]')];for(const input of printFiles){const photo=input.files?.[0];if(!photo)continue;const ext=photo.name.split('.').pop().toLowerCase(),path=p.id+'/prints/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,photo);if(up.error){alert('Erro na foto '+input.dataset.printImage+': '+up.error.message);continue}const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:input.dataset.printImage,print_name:input.dataset.printImage,is_primary:false});if(im.error)alert('Erro ao associar foto da '+input.dataset.printImage+': '+im.error.message)}
- alert('Produto cadastrado!');e.currentTarget.reset();await loadAdmin();await loadProducts();
+ alert(editingProduct?'Produto atualizado com sucesso!':'Produto cadastrado!');cancelEdit();await loadAdmin();await loadProducts();
 };
 
 /* Fluxo de recuperação de senha do administrador */
