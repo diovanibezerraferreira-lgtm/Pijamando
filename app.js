@@ -52,7 +52,7 @@ const style=document.createElement('style');style.textContent=`
 const btn=document.createElement('button');btn.className='admin-entry';btn.textContent='Área da loja';document.querySelector('.site-header').append(btn);
 const panel=document.createElement('section');panel.className='admin-panel';panel.innerHTML=`
 <div class="admin-wrap"><div class="admin-top"><div><span class="eyebrow">GESTÃO DA LOJA</span><h2>Administração PIJAMANDO</h2><p id="admin-status">Acesso do administrador</p></div><button class="admin-action secondary" id="admin-close">Fechar</button></div>
-<div id="admin-login" class="admin-card"><h3>Entrar</h3><form id="login-form"><div class="admin-grid"><label>E-mail<input name="email" type="email" required value="pijamandocontatoloja@gmail.com"></label><label>Senha<input name="password" type="password" required></label></div><p><button class="admin-action">Entrar</button></p></form></div>
+<div id="admin-login" class="admin-card"><h3>Entrar</h3><form id="login-form"><div class="admin-grid"><label>E-mail<input name="email" type="email" required value="pijamandocontatoloja@gmail.com"></label><label>Senha<input name="password" type="password" required></label></div><p><button class="admin-action">Entrar</button></p><p><button type="button" id="forgot-password" class="admin-action secondary">Esqueci minha senha</button></p></form></div>
 <div id="admin-content" class="admin-hidden"><div class="admin-card"><h3 id="product-form-title">Cadastrar produto</h3><form id="product-form"><input type="hidden" name="edit_id"><div class="admin-grid">
 <label>Nome<input name="name" required></label><label>Categoria<select name="category"><option value="adult">Adulto</option><option value="infant">Infantil</option></select></label>
 <label>Modelo<select name="model"><option value="short">Short</option><option value="long">Longo</option><option value="regata">Regata</option></select></label><label>Tecido<input name="fabric"></label><label style="grid-column:1/-1">Descrição do produto<textarea name="description" rows="4" placeholder="Descreva o modelo, o conforto e os detalhes do pijama."></textarea></label>
@@ -62,6 +62,24 @@ const panel=document.createElement('section');panel.className='admin-panel';pane
 btn.onclick=()=>{panel.classList.add('open');refreshAuth()};document.querySelector('#admin-close').onclick=()=>panel.classList.remove('open');
 async function refreshAuth(){const {data}=await supabase.auth.getUser();user=data.user||null;let profile=null;if(user){const r=await supabase.from('profiles').select('role').eq('id',user.id).maybeSingle();profile=r.data}admin=profile?.role==='admin';document.querySelector('#admin-login').classList.toggle('admin-hidden',admin);document.querySelector('#admin-content').classList.toggle('admin-hidden',!admin);document.querySelector('#admin-status').textContent=admin?'Administrador conectado': 'Entre com o e-mail administrador';if(admin)loadAdmin()}
 document.querySelector('#login-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithPassword({email:f.get('email'),password:f.get('password')});if(error)return alert(error.message);await refreshAuth()};
+document.querySelector('#forgot-password').onclick=async()=>{
+ const email=document.querySelector('#login-form [name="email"]').value.trim();
+ if(!email)return alert('Informe o e-mail administrador.');
+ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});
+ if(error)return alert('Não foi possível enviar o e-mail: '+error.message);
+ alert('Se esse e-mail estiver cadastrado, você receberá um link para redefinir a senha. Verifique a caixa de entrada e o spam.');
+};
+supabase.auth.onAuthStateChange(async(event)=>{
+ if(event==='PASSWORD_RECOVERY'){
+  const password=prompt('Digite sua nova senha (mínimo de 8 caracteres):');
+  if(!password)return alert('Redefinição cancelada. Abra novamente o link recebido por e-mail.');
+  if(password.length<8)return alert('A senha precisa ter pelo menos 8 caracteres.');
+  const {error}=await supabase.auth.updateUser({password});
+  if(error)return alert('Erro ao atualizar a senha: '+error.message);
+  alert('Senha atualizada! Entre na Área da loja com a nova senha.');
+  await refreshAuth();
+ }
+});
 document.querySelector('#admin-signout').onclick=async()=>{await supabase.auth.signOut();await refreshAuth()};
 function slug(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
 async function loadAdmin(){const {data,error}=await supabase.from('products').select('id,name,is_active').order('created_at',{ascending:false});const box=document.querySelector('#admin-products');if(error){box.textContent=error.message;return}box.innerHTML=(data||[]).map(p=>`<div class="admin-item"><strong>${esc(p.name)}</strong><span><button class="admin-action secondary" data-edit="${p.id}">Editar</button> <button class="admin-action secondary" data-toggle="${p.id}" data-active="${p.is_active}">${p.is_active?'Desativar':'Ativar'}</button></span></div>`).join('')||'Nenhum produto cadastrado.'}
