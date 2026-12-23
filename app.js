@@ -62,22 +62,41 @@ const panel=document.createElement('section');panel.className='admin-panel';pane
 btn.onclick=()=>{panel.classList.add('open');refreshAuth()};document.querySelector('#admin-close').onclick=()=>panel.classList.remove('open');
 async function refreshAuth(){const {data}=await supabase.auth.getUser();user=data.user||null;let profile=null;if(user){const r=await supabase.from('profiles').select('role').eq('id',user.id).maybeSingle();profile=r.data}admin=profile?.role==='admin';document.querySelector('#admin-login').classList.toggle('admin-hidden',admin);document.querySelector('#admin-content').classList.toggle('admin-hidden',!admin);document.querySelector('#admin-status').textContent=admin?'Administrador conectado': 'Entre com o e-mail administrador';if(admin)loadAdmin()}
 document.querySelector('#login-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithPassword({email:f.get('email'),password:f.get('password')});if(error)return alert(error.message);await refreshAuth()};
+
 document.querySelector('#forgot-password').onclick=async()=>{
  const email=document.querySelector('#login-form [name="email"]').value.trim();
  if(!email)return alert('Informe o e-mail administrador.');
- const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});
+ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/?auth=recovery'});
  if(error)return alert('Não foi possível enviar o e-mail: '+error.message);
  alert('Se esse e-mail estiver cadastrado, você receberá um link para redefinir a senha. Verifique a caixa de entrada e o spam.');
 };
-supabase.auth.onAuthStateChange(async(event)=>{
+const recoveryBox=document.createElement('div');
+recoveryBox.id='password-recovery-box';
+recoveryBox.className='admin-card admin-hidden';
+recoveryBox.innerHTML='<h3>Criar nova senha</h3><form id="password-recovery-form"><label>Nova senha<input name="new_password" type="password" minlength="8" autocomplete="new-password" required></label><label>Confirmar nova senha<input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></label><p><button class="admin-action">Salvar nova senha</button></p></form>';
+document.querySelector('#admin-login').after(recoveryBox);
+document.querySelector('#password-recovery-form').onsubmit=async e=>{
+ e.preventDefault();
+ const form=new FormData(e.currentTarget),password=String(form.get('new_password')||''),confirm=String(form.get('confirm_password')||'');
+ if(password.length<8)return alert('A senha precisa ter pelo menos 8 caracteres.');
+ if(password!==confirm)return alert('As senhas não conferem.');
+ const button=e.currentTarget.querySelector('button');button.disabled=true;button.textContent='Salvando...';
+ const {error}=await supabase.auth.updateUser({password});
+ button.disabled=false;button.textContent='Salvar nova senha';
+ if(error)return alert('Não foi possível atualizar a senha: '+error.message);
+ recoveryBox.classList.add('admin-hidden');
+ document.querySelector('#admin-login').classList.remove('admin-hidden');
+ document.querySelector('#admin-status').textContent='Senha atualizada. Entre com a nova senha.';
+ alert('Senha atualizada com sucesso! Agora entre com a nova senha.');
+ await refreshAuth();
+};
+supabase.auth.onAuthStateChange((event)=>{
  if(event==='PASSWORD_RECOVERY'){
-  const password=prompt('Digite sua nova senha (mínimo de 8 caracteres):');
-  if(!password)return alert('Redefinição cancelada. Abra novamente o link recebido por e-mail.');
-  if(password.length<8)return alert('A senha precisa ter pelo menos 8 caracteres.');
-  const {error}=await supabase.auth.updateUser({password});
-  if(error)return alert('Erro ao atualizar a senha: '+error.message);
-  alert('Senha atualizada! Entre na Área da loja com a nova senha.');
-  await refreshAuth();
+  recoveryBox.classList.remove('admin-hidden');
+  document.querySelector('#admin-login').classList.add('admin-hidden');
+  document.querySelector('#admin-status').textContent='Crie uma nova senha para sua conta.';
+  panel.classList.add('open');
+  setTimeout(()=>recoveryBox.scrollIntoView({behavior:'smooth',block:'center'}),100);
  }
 });
 document.querySelector('#admin-signout').onclick=async()=>{await supabase.auth.signOut();await refreshAuth()};
