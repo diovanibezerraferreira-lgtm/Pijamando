@@ -2,10 +2,37 @@ import { createClient } from '@supabase/supabase-js';
 
 let installPrompt=null;
 const installButton=document.querySelector('#install-app');
-window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;installButton.hidden=false;});
-window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
-installButton.onclick=async()=>{if(installPrompt){installPrompt.prompt();const choice=await installPrompt.userChoice;installPrompt=null;if(choice?.outcome==='accepted')installButton.textContent='Instalando...';return;}const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);alert(isIOS?'Para instalar no iPhone: abra este site no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.':'Para instalar no Android: abra o site no Chrome, toque no menu ⋮ e escolha “Instalar app” ou “Adicionar à tela inicial”. Se a opção não aparecer, atualize a página e tente novamente.');};
-if(window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone){installButton.hidden=true;}
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+if(isStandalone){installButton.hidden=true;}
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  installPrompt=event;
+  installButton.hidden=false;
+  installButton.textContent='Instalar app';
+});
+window.addEventListener('appinstalled',()=>{
+  installPrompt=null;
+  installButton.hidden=true;
+});
+installButton.addEventListener('click',async()=>{
+  if(isStandalone){installButton.hidden=true;return;}
+  if(installPrompt){
+    try{
+      await installPrompt.prompt();
+      const choice=await installPrompt.userChoice;
+      if(choice?.outcome==='accepted') installButton.textContent='Instalando...';
+    }catch(error){console.warn('Não foi possível abrir a instalação',error);}
+    installPrompt=null;
+    return;
+  }
+  if(isIOS){
+    alert('Para instalar a PIJAMANDO no iPhone: abra este endereço no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”. Depois confirme em Adicionar.');
+    return;
+  }
+  alert('Para instalar a PIJAMANDO no Android: abra este site diretamente no Google Chrome, atualize a página, toque no menu ⋮ e procure “Instalar app”. Se aparecer apenas “Criar atalho”, aguarde alguns segundos, navegue pela loja e tente novamente. Se não aparecer “Instalar app”, envie uma captura da tela do menu do Chrome.');
+});
+
 
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
