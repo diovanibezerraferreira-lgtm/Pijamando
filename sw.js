@@ -1,5 +1,5 @@
-const CACHE='pijamando-shell-v6';
-const CORE_ASSETS=['/','/index.html','/style.css','/app.js','/manifest.webmanifest','/icon.svg','/icon-192.svg','/icon-512.svg'];
+const CACHE='pijamando-shell-v7';
+const CORE_ASSETS=['/','/index.html','/style.css','/app.js','/manifest.webmanifest','/icon.svg','/icon-192.png','/icon-512.png','/icon-maskable-512.png'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
@@ -30,23 +30,15 @@ self.addEventListener('fetch',event=>{
     if(isNavigation||isShell){
       try{
         const fresh=await fetch(request,{cache:'no-store'});
-        if(fresh.ok){
-          const cache=await caches.open(CACHE);
-          cache.put(request,fresh.clone()).catch(()=>{});
-        }
+        if(fresh.ok){const cache=await caches.open(CACHE);cache.put(request,fresh.clone()).catch(()=>{});}
         return fresh;
-      }catch(error){
-        return (await caches.match(request))||(await caches.match('/index.html'))||Response.error();
-      }
+      }catch(error){return (await caches.match(request))||(await caches.match('/index.html'))||Response.error();}
     }
     const cached=await caches.match(request);
     if(cached) return cached;
     try{
       const response=await fetch(request);
-      if(response.ok&&['image','font'].includes(request.destination)){
-        const cache=await caches.open(CACHE);
-        cache.put(request,response.clone()).catch(()=>{});
-      }
+      if(response.ok&&['image','font'].includes(request.destination)){const cache=await caches.open(CACHE);cache.put(request,response.clone()).catch(()=>{});}
       return response;
     }catch(error){return Response.error();}
   })());
