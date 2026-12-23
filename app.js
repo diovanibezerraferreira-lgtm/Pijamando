@@ -154,7 +154,15 @@ document.querySelector('#product-form').onsubmit=async e=>{
  if(!variants.length)return alert('Informe as estampas e os tamanhos.');
  if(editingProduct){const del=await supabase.from('product_variants').delete().eq('product_id',p.id);if(del.error)return alert('Erro ao atualizar variações: '+del.error.message);}
  const vr=await supabase.from('product_variants').insert(variants);if(vr.error)return alert('Produto salvo; erro nas variações: '+vr.error.message);
- const file=f.get('image');if(file?.size){const ext=file.name.split('.').pop().toLowerCase(),path=p.id+'/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,file);if(up.error)alert(up.error.message);else{const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:name,is_primary:true});if(im.error)alert(im.error.message)}}const printFiles=[...document.querySelectorAll('[data-print-image]')];for(const input of printFiles){const photo=input.files?.[0];if(!photo)continue;const ext=photo.name.split('.').pop().toLowerCase(),path=p.id+'/prints/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,photo);if(up.error){alert('Erro na foto '+input.dataset.printImage+': '+up.error.message);continue}const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:input.dataset.printImage,print_name:input.dataset.printImage,is_primary:false});if(im.error)alert('Erro ao associar foto da '+input.dataset.printImage+': '+im.error.message)}
+ const file=f.get('image');if(file?.size){
+  const ext=(file.name.split('.').pop()||'jpg').toLowerCase(),path=p.id+'/'+crypto.randomUUID()+'.'+ext;
+  const up=await supabase.storage.from('product-images').upload(path,file,{cacheControl:'3600',upsert:false});
+  if(up.error){alert('Erro ao enviar a foto principal: '+up.error.message);return}
+  const clear=await supabase.from('product_images').update({is_primary:false}).eq('product_id',p.id);
+  if(clear.error){alert('A foto foi enviada, mas não foi possível atualizar a foto principal: '+clear.error.message);return}
+  const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:name,is_primary:true});
+  if(im.error){alert('Erro ao salvar a nova foto principal: '+im.error.message);return}
+}const printFiles=[...document.querySelectorAll('[data-print-image]')];for(const input of printFiles){const photo=input.files?.[0];if(!photo)continue;const ext=photo.name.split('.').pop().toLowerCase(),path=p.id+'/prints/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,photo);if(up.error){alert('Erro na foto '+input.dataset.printImage+': '+up.error.message);continue}const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:input.dataset.printImage,print_name:input.dataset.printImage,is_primary:false});if(im.error)alert('Erro ao associar foto da '+input.dataset.printImage+': '+im.error.message)}
  alert(editingProduct?'Produto atualizado com sucesso!':'Produto cadastrado!');cancelEdit();await loadAdmin();await loadProducts();
 };
 
