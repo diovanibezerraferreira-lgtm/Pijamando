@@ -1,5 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
+let installPrompt=null;
+const installButton=document.querySelector('#install-app');
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;installButton.hidden=false;});
+window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
+installButton.onclick=async()=>{if(installPrompt){installPrompt.prompt();const choice=await installPrompt.userChoice;installPrompt=null;if(choice?.outcome==='accepted')installButton.textContent='Instalando...';return;}const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);alert(isIOS?'Para instalar no iPhone: abra este site no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.':'Para instalar no Android: abra o site no Chrome, toque no menu ⋮ e escolha “Instalar app” ou “Adicionar à tela inicial”. Se a opção não aparecer, atualize a página e tente novamente.');};
+if(window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone){installButton.hidden=true;}
+
+
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 const money = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,6 +17,7 @@ async function loadProducts(){
  const {data,error}=await supabase.from('products').select('*,product_variants(*),product_images(*)').eq('is_active',true).order('created_at',{ascending:false});
  if(error){console.error(error);grid.innerHTML='<p>Não foi possível carregar os produtos.</p>';return}
  products=(data||[]).map(p=>({...p,product_images:(p.product_images||[]).map(i=>({...i,url:supabase.storage.from('product-images').getPublicUrl(i.storage_path).data.publicUrl}))}));
+ const heroProduct=products.find(p=>p.featured&&p.product_images?.length)||products.find(p=>p.product_images?.length);const heroImage=document.querySelector('#hero-product-image');if(heroImage&&heroProduct){const primary=heroProduct.product_images.find(i=>i.is_primary)||heroProduct.product_images[0];heroImage.src=primary.url;heroImage.alt=heroProduct.name;heroImage.parentElement.classList.add('has-photo')}else if(heroImage){heroImage.parentElement.classList.remove('has-photo')}
  renderProducts();
 }
 function renderProducts(){
