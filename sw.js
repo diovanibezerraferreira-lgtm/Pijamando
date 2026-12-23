@@ -1,13 +1,40 @@
-const CACHE='pijamando-shell-v3';
-const ASSETS=['/','/index.html','/style.css','/app.js','/manifest.webmanifest','/icon.svg'];
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting()});
-self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))));self.clients.claim()});
+const CACHE='pijamando-shell-v4';
+const CORE_ASSETS=['/','/index.html','/style.css','/app.js','/manifest.webmanifest','/icon.svg'];
+self.addEventListener('install',event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    await Promise.all(CORE_ASSETS.map(async path=>{
+      try { const response=await fetch(path,{cache:'reload'}); if(response.ok) await cache.put(path,response); }
+      catch(error){ console.warn('Não foi possível armazenar',path,error); }
+    }));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    const keys=await caches.keys();
+    await Promise.all(keys.filter(key=>key.startsWith('pijamando-shell-')&&key!==CACHE).map(key=>caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
 self.addEventListener('fetch',event=>{
- const url=new URL(event.request.url);
- if(event.request.method!=='GET'||url.origin!==self.location.origin)return;
- if(url.pathname.startsWith('/rest/')||url.pathname.startsWith('/auth/')||url.pathname.includes('supabase'))return;
- event.respondWith(caches.match(event.request).then(cached=>cached||fetch(event.request).then(response=>{
-  if(response.ok&&['style','script','image','font'].includes(event.request.destination)){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy))}
-  return response;
- })));
+  const request=event.request;
+  const url=new URL(request.url);
+  if(request.method!=='GET'||url.origin!==self.location.origin) return;
+  if(url.pathname.startsWith('/rest/')||url.pathname.startsWith('/auth/')) return;
+  event.respondWith((async()=>{
+    const cached=await caches.match(request);
+    if(cached) return cached;
+    try {
+      const response=await fetch(request);
+      if(response.ok&&['style','script','image','font'].includes(request.destination)){
+        const cache=await caches.open(CACHE);
+        cache.put(request,response.clone()).catch(()=>{});
+      }
+      return response;
+    } catch(error) {
+      if(request.mode==='navigate') return (await caches.match('/index.html'))||Response.error();
+      return Response.error();
+    }
+  })());
 });
