@@ -1,45 +1,72 @@
-const products = [
-  {id:1,name:"Pijama americano floral",category:"adulto",length:"curto",color:"#d88da7",price:59.99,wholesale:29.99,tag:"MAIS VENDIDO"},
-  {id:2,name:"Pijama clássico rosé",category:"adulto",length:"longo",color:"#bd8da0",price:69.99,wholesale:39.99,tag:"CONFORTO"},
-  {id:3,name:"Pijama infantil sonhos",category:"infantil",length:"curto",color:"#e7a8bd",price:44.99,wholesale:24.99,tag:"INFANTIL"},
-  {id:4,name:"Pijama americano delicado",category:"adulto",length:"curto",color:"#b5a0ad",price:64.99,wholesale:39.99,tag:"NOVIDADE"},
-  {id:5,name:"Pijama noite tranquila",category:"adulto",length:"longo",color:"#9d8191",price:79.99,wholesale:49.99,tag:"LONGO"},
-  {id:6,name:"Pijama infantil carinho",category:"infantil",length:"longo",color:"#e2b8c6",price:49.98,wholesale:31.99,tag:"INFANTIL"},
-  {id:7,name:"Pijama regata leve",category:"adulto",length:"curto",color:"#c48ba0",price:59.99,wholesale:29.99,tag:"LEVINHO"},
-  {id:8,name:"Pijama família",category:"infantil",length:"curto",color:"#d49caf",price:44.99,wholesale:24.99,tag:"ESPECIAL"}
-];
-const cart = new Map();
-const money = value => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-const grid = document.querySelector("#product-grid");
-let filter = "todos";
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+const money = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const grid=document.querySelector('#product-grid'), cart=new Map();
+let products=[],filter='todos',admin=false,user=null;
+async function loadProducts(){
+ const {data,error}=await supabase.from('products').select('*,product_variants(*),product_images(*)').eq('is_active',true).order('created_at',{ascending:false});
+ if(error){console.error(error);grid.innerHTML='<p>Não foi possível carregar os produtos.</p>';return}
+ products=(data||[]).map(p=>({...p,product_images:(p.product_images||[]).map(i=>({...i,url:supabase.storage.from('product-images').getPublicUrl(i.storage_path).data.publicUrl}))}));
+ renderProducts();
+}
 function renderProducts(){
-  const visible = products.filter(p=>filter==="todos"||p.category===filter||p.length===filter);
-  grid.innerHTML = visible.map(p=>`<article class="product-card"><div class="product-image"><span class="tag">${p.tag}</span><div class="product-garment" style="--garment:${p.color}"></div></div><div class="product-info"><h3>${p.name}</h3><p>${p.category==="adulto"?"Adulto":"Infantil"} · ${p.length==="curto"?"Short":"Longo"}</p><div class="price-row"><strong>${money(p.price)}</strong><button class="add-button" data-add="${p.id}" aria-label="Adicionar ${p.name}">+</button></div></div></article>`).join("");
+ const list=products.filter(p=>filter==='todos'||p.category===(filter==='infantil'?'infant':filter==='adulto'?'adult':filter)||p.model===filter);
+ grid.innerHTML=list.length?list.map(p=>{
+  const v=(p.product_variants||[]).find(x=>x.is_active)||p.product_variants?.[0]||{};
+  const img=p.product_images?.find(x=>x.is_primary)?.url||p.product_images?.[0]?.url;
+  return `<article class="product-card"><div class="product-image">${img?`<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy">`:'<div class="product-garment"></div>'}<span class="tag">${p.featured?'DESTAQUE':p.category==='infant'?'INFANTIL':'PIJAMANDO'}</span></div><div class="product-info"><h3>${esc(p.name)}</h3><p>${p.category==='infant'?'Infantil':'Adulto'} · ${p.model==='long'?'Longo':p.model==='regata'?'Regata':'Short'}</p><div class="price-row"><strong>${money(v.retail_price)}</strong><button class="add-button" data-add="${p.id}">+</button></div></div></article>`;
+ }).join(''):'<p>Nenhum produto disponível no momento. ♡</p>';
 }
-function quantity(){return [...cart.values()].reduce((sum,item)=>sum+item.qty,0)}
+function qty(){return [...cart.values()].reduce((s,x)=>s+x.qty,0)}
 function renderCart(){
- const totalQty=quantity(), wholesale=totalQty>=10;
- document.querySelector("#cart-count").textContent=totalQty;
- document.querySelector("#cart-items").innerHTML=cart.size?[...cart.values()].map(item=>`<div class="cart-row"><div><strong>${item.product.name}</strong><small>${money(wholesale?item.product.wholesale:item.product.price)} cada</small></div><div class="qty"><button data-minus="${item.product.id}">−</button><span>${item.qty}</span><button data-plus="${item.product.id}">+</button></div></div>`).join(""):'<p style="text-align:center;color:#987f89;padding:40px 0">Sua sacola está esperando por você. ♡</p>';
- const total=[...cart.values()].reduce((sum,item)=>sum+item.qty*(wholesale?item.product.wholesale:item.product.price),0);
- document.querySelector("#cart-total").textContent=money(total);
- document.querySelector("#wholesale-hint").textContent=wholesale?"Preço de atacado aplicado! Você ganhou condições especiais. ✨":`Adicione mais ${10-totalQty} peça(s) para liberar o preço de atacado.`;
+ const q=qty(),wholesale=q>=10;
+ document.querySelector('#cart-count').textContent=q;
+ document.querySelector('#cart-items').innerHTML=cart.size?[...cart.values()].map(x=>`<div class="cart-row"><div><strong>${esc(x.product.name)}</strong><small>${money(wholesale?x.variant.wholesale_price:x.variant.retail_price)} cada</small></div><div class="qty"><button data-minus="${x.product.id}">−</button><span>${x.qty}</span><button data-plus="${x.product.id}">+</button></div></div>`).join(''):'<p style="text-align:center;padding:40px">Sua sacola está esperando por você. ♡</p>';
+ document.querySelector('#cart-total').textContent=money([...cart.values()].reduce((s,x)=>s+x.qty*(wholesale?x.variant.wholesale_price:x.variant.retail_price),0));
+ document.querySelector('#wholesale-hint').textContent=wholesale?'Preço de atacado aplicado! ✨':`Adicione mais ${10-q} peça(s) para liberar o atacado.`;
 }
-function setCart(id,delta){const product=products.find(p=>p.id===id);const item=cart.get(id)||{product,qty:0};item.qty+=delta;if(item.qty<=0)cart.delete(id);else cart.set(id,item);renderCart()}
-function openCart(open){document.querySelector("#cart-drawer").classList.toggle("open",open);document.querySelector("#cart-backdrop").classList.toggle("show",open);document.querySelector("#cart-drawer").setAttribute("aria-hidden",String(!open))}
-grid.addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(b){setCart(Number(b.dataset.add),1);openCart(true)}});
-document.querySelector("#cart-items").addEventListener("click",e=>{const plus=e.target.closest("[data-plus]"),minus=e.target.closest("[data-minus]");if(plus)setCart(Number(plus.dataset.plus),1);if(minus)setCart(Number(minus.dataset.minus),-1)});
-document.querySelector("#filters").addEventListener("click",e=>{const b=e.target.closest("[data-filter]");if(!b)return;filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));renderProducts()});
-document.querySelector("#open-cart").addEventListener("click",()=>openCart(true));
-document.querySelector("#close-cart").addEventListener("click",()=>openCart(false));
-document.querySelector("#cart-backdrop").addEventListener("click",()=>openCart(false));
-document.querySelector("#checkout").addEventListener("click",()=>{
- if(!cart.size){alert("Adicione pelo menos um produto à sacola.");return}
- const qty=quantity(),wholesale=qty>=10;
- const lines=[...cart.values()].map(i=>`${i.qty}x ${i.product.name} — ${money(i.qty*(wholesale?i.product.wholesale:i.product.price))}`);
- const total=[...cart.values()].reduce((s,i)=>s+i.qty*(wholesale?i.product.wholesale:i.product.price),0);
- const message=`Olá! Quero fazer um pedido na PIJAMANDO:\\n\\n${lines.join("\\n")}\\n\\nQuantidade: ${qty} peças\\nTabela: ${wholesale?"Atacado":"Varejo"}\\nTotal estimado: ${money(total)}\\n\\nPodem me passar as opções de pagamento e entrega?`;
- const phone="";if(!phone){alert("A loja está em demonstração. O WhatsApp oficial será configurado antes da publicação final.");return}
- window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,"_blank","noopener");
+function setCart(id,d){const p=products.find(x=>x.id===id);if(!p)return;const v=p.product_variants?.find(x=>x.is_active);if(!v){alert('Produto sem variação disponível.');return}const x=cart.get(id)||{product:p,variant:v,qty:0};x.qty+=d;if(x.qty<=0)cart.delete(id);else cart.set(id,x);renderCart()}
+function openCart(v){document.querySelector('#cart-drawer').classList.toggle('open',v);document.querySelector('#cart-backdrop').classList.toggle('show',v);document.querySelector('#cart-drawer').setAttribute('aria-hidden',String(!v))}
+grid.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){setCart(b.dataset.add,1);openCart(true)}});
+document.querySelector('#cart-items').addEventListener('click',e=>{const p=e.target.closest('[data-plus]'),m=e.target.closest('[data-minus]');if(p)setCart(p.dataset.plus,1);if(m)setCart(m.dataset.minus,-1)});
+document.querySelector('#filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderProducts()});
+document.querySelector('#open-cart').addEventListener('click',()=>openCart(true));document.querySelector('#close-cart').addEventListener('click',()=>openCart(false));document.querySelector('#cart-backdrop').addEventListener('click',()=>openCart(false));
+document.querySelector('#checkout').addEventListener('click',()=>{
+ if(!cart.size)return alert('Adicione produtos à sacola.');
+ const q=qty(),w=q>=10,items=[...cart.values()],total=items.reduce((s,x)=>s+x.qty*(w?x.variant.wholesale_price:x.variant.retail_price),0);
+ const msg=`Olá! Quero fazer um pedido na PIJAMANDO:\n\n${items.map(x=>`${x.qty}x ${x.product.name} — ${money(x.qty*(w?x.variant.wholesale_price:x.variant.retail_price))}`).join('\n')}\n\nQuantidade: ${q} peças\nTabela: ${w?'Atacado':'Varejo'}\nTotal estimado: ${money(total)}\n\nPodem me passar as opções de pagamento e entrega?`;
+ const phone=import.meta.env.VITE_WHATSAPP_NUMBER||'';if(!phone)return alert('WhatsApp ainda não configurado.');window.open(`https://wa.me/${phone.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}`,'_blank','noopener');
 });
-renderProducts();renderCart();
+const style=document.createElement('style');style.textContent=`
+.admin-entry{border:1px solid #ead7de;background:#fff;border-radius:24px;padding:9px 14px;color:#805466;font:600 12px 'DM Sans';cursor:pointer}
+.admin-panel{display:none;position:fixed;inset:0;z-index:30;background:#fffafb;overflow:auto;padding:22px;color:#422d35}.admin-panel.open{display:block}.admin-wrap{max-width:960px;margin:auto}.admin-top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #efdde4;padding-bottom:15px}.admin-panel h2{font:600 30px 'Playfair Display'}.admin-panel label{display:grid;gap:6px;font-size:12px}.admin-panel input,.admin-panel select{width:100%;padding:11px;border:1px solid #e6cbd6;border-radius:9px}.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.admin-card{background:#fff;border:1px solid #f0dfe5;border-radius:15px;padding:16px;margin:15px 0}.admin-action{border:0;border-radius:22px;padding:11px 17px;background:#b86e8a;color:white;font-weight:700}.admin-action.secondary{background:#f4e4ea;color:#805466}.admin-hidden{display:none!important}.admin-item{display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #f2e5ea;font-size:13px}.product-image img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}@media(max-width:600px){.admin-grid{grid-template-columns:1fr}.admin-panel{padding:12px}}
+`;document.head.append(style);
+const btn=document.createElement('button');btn.className='admin-entry';btn.textContent='Área da loja';document.querySelector('.site-header').append(btn);
+const panel=document.createElement('section');panel.className='admin-panel';panel.innerHTML=`
+<div class="admin-wrap"><div class="admin-top"><div><span class="eyebrow">GESTÃO DA LOJA</span><h2>Administração PIJAMANDO</h2><p id="admin-status">Acesso do administrador</p></div><button class="admin-action secondary" id="admin-close">Fechar</button></div>
+<div id="admin-login" class="admin-card"><h3>Entrar</h3><form id="login-form"><div class="admin-grid"><label>E-mail<input name="email" type="email" required value="pijamandocontatoloja@gmail.com"></label><label>Senha<input name="password" type="password" required></label></div><p><button class="admin-action">Entrar</button></p></form></div>
+<div id="admin-content" class="admin-hidden"><div class="admin-card"><h3>Cadastrar produto</h3><form id="product-form"><div class="admin-grid">
+<label>Nome<input name="name" required></label><label>Categoria<select name="category"><option value="adult">Adulto</option><option value="infant">Infantil</option></select></label>
+<label>Modelo<select name="model"><option value="short">Short</option><option value="long">Longo</option><option value="regata">Regata</option></select></label><label>Tecido<input name="fabric"></label>
+<label>Preço varejo<input name="retail" type="number" step=".01" min="0" required></label><label>Preço atacado<input name="wholesale" type="number" step=".01" min="0" required></label>
+<label>Tamanhos (P,M,G,GG)<input name="sizes" required></label><label>Estampa<input name="print"></label><label>Foto<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Estoque inicial por tamanho<input name="stock" type="number" min="0" value="0"></label></div><p><button class="admin-action">Salvar produto</button></p></form></div>
+<div class="admin-card"><h3>Produtos cadastrados</h3><div id="admin-products"></div></div><button class="admin-action secondary" id="admin-signout">Sair</button></div></div>`;document.body.append(panel);
+btn.onclick=()=>{panel.classList.add('open');refreshAuth()};document.querySelector('#admin-close').onclick=()=>panel.classList.remove('open');
+async function refreshAuth(){const {data}=await supabase.auth.getUser();user=data.user||null;let profile=null;if(user){const r=await supabase.from('profiles').select('role').eq('id',user.id).maybeSingle();profile=r.data}admin=profile?.role==='admin';document.querySelector('#admin-login').classList.toggle('admin-hidden',admin);document.querySelector('#admin-content').classList.toggle('admin-hidden',!admin);document.querySelector('#admin-status').textContent=admin?'Administrador conectado': 'Entre com o e-mail administrador';if(admin)loadAdmin()}
+document.querySelector('#login-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithPassword({email:f.get('email'),password:f.get('password')});if(error)return alert(error.message);await refreshAuth()};
+document.querySelector('#admin-signout').onclick=async()=>{await supabase.auth.signOut();await refreshAuth()};
+function slug(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+async function loadAdmin(){const {data,error}=await supabase.from('products').select('id,name,is_active').order('created_at',{ascending:false});const box=document.querySelector('#admin-products');if(error){box.textContent=error.message;return}box.innerHTML=(data||[]).map(p=>`<div class="admin-item"><strong>${esc(p.name)}</strong><button class="admin-action secondary" data-toggle="${p.id}" data-active="${p.is_active}">${p.is_active?'Desativar':'Ativar'}</button></div>`).join('')||'Nenhum produto cadastrado.'}
+document.querySelector('#admin-products').onclick=async e=>{const b=e.target.closest('[data-toggle]');if(!b)return;const {error}=await supabase.from('products').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);if(error)alert(error.message);await loadAdmin();await loadProducts()};
+document.querySelector('#product-form').onsubmit=async e=>{
+ e.preventDefault();if(!admin)return alert('Acesso negado.');const f=new FormData(e.currentTarget),name=String(f.get('name')).trim();
+ const {data:p,error}=await supabase.from('products').insert({name,slug:slug(name)+'-'+Date.now().toString(36),category:f.get('category'),model:f.get('model'),fabric:f.get('fabric')||null,description:f.get('print')||null,is_active:true}).select().single();if(error)return alert(error.message);
+ const variants=String(f.get('sizes')).split(',').map(x=>x.trim()).filter(Boolean).map(size=>({product_id:p.id,size,print_name:f.get('print')||null,retail_price:Number(f.get('retail')),wholesale_price:Number(f.get('wholesale')),stock_quantity:Number(f.get('stock')||0)}));
+ const vr=await supabase.from('product_variants').insert(variants);if(vr.error)return alert('Produto criado; erro nas variações: '+vr.error.message);
+ const file=f.get('image');if(file?.size){const ext=file.name.split('.').pop().toLowerCase(),path=p.id+'/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,file);if(up.error)alert(up.error.message);else{const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:name,is_primary:true});if(im.error)alert(im.error.message)}}
+ alert('Produto cadastrado!');e.currentTarget.reset();await loadAdmin();await loadProducts();
+};
+supabase.auth.onAuthStateChange(()=>{if(panel.classList.contains('open'))setTimeout(refreshAuth,0)});
+loadProducts();renderCart();
