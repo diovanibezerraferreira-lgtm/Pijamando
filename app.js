@@ -68,5 +68,28 @@ document.querySelector('#product-form').onsubmit=async e=>{
  const file=f.get('image');if(file?.size){const ext=file.name.split('.').pop().toLowerCase(),path=p.id+'/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from('product-images').upload(path,file);if(up.error)alert(up.error.message);else{const im=await supabase.from('product_images').insert({product_id:p.id,storage_path:path,alt_text:name,is_primary:true});if(im.error)alert(im.error.message)}}
  alert('Produto cadastrado!');e.currentTarget.reset();await loadAdmin();await loadProducts();
 };
-supabase.auth.onAuthStateChange(()=>{if(panel.classList.contains('open'))setTimeout(refreshAuth,0)});
+
+/* Fluxo de recuperação de senha do administrador */
+const recovery=document.createElement('section');
+recovery.className='admin-panel';
+recovery.style.zIndex='60';
+recovery.innerHTML=`<div class="admin-wrap"><div class="admin-top"><div><span class="eyebrow">SEGURANÇA DA CONTA</span><h2>Crie sua nova senha</h2><p>Defina uma senha nova para acessar a administração da PIJAMANDO.</p></div></div><div class="admin-card"><form id="recovery-form"><div class="admin-grid"><label>Nova senha<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><label>Confirme a nova senha<input name="confirm" type="password" minlength="8" autocomplete="new-password" required></label></div><p><button class="admin-action">Salvar nova senha</button></p><p id="recovery-message" role="status"></p></form></div></div>`;
+document.body.append(recovery);
+document.querySelector('#recovery-form').onsubmit=async e=>{
+ e.preventDefault();const f=new FormData(e.currentTarget),password=String(f.get('password')),confirm=String(f.get('confirm')),msg=document.querySelector('#recovery-message');
+ if(password.length<8){msg.textContent='A senha precisa ter pelo menos 8 caracteres.';return}
+ if(password!==confirm){msg.textContent='As senhas não são iguais.';return}
+ const {error}=await supabase.auth.updateUser({password});
+ if(error){msg.textContent='Não foi possível atualizar: '+error.message;return}
+ msg.textContent='Senha alterada com sucesso! Agora você pode entrar na Área da loja.';
+ e.currentTarget.reset();
+ setTimeout(()=>{recovery.classList.remove('open');panel.classList.add('open');refreshAuth()},1400);
+};
+function showRecovery(){recovery.classList.add('open');panel.classList.remove('open')}
+const originalAuthListener=supabase.auth.onAuthStateChange((event)=>{
+ if(event==='PASSWORD_RECOVERY')showRecovery();
+ if(panel.classList.contains('open'))setTimeout(refreshAuth,0);
+});
+if(location.hash.includes('type=recovery'))setTimeout(showRecovery,500);
+
 loadProducts();renderCart();
