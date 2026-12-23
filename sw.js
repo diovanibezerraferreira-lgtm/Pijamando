@@ -1,11 +1,15 @@
-const CACHE='pijamando-shell-v4';
+const CACHE='pijamando-shell-v5';
 const CORE_ASSETS=['/','/index.html','/style.css','/app.js','/manifest.webmanifest','/icon.svg'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
     await Promise.all(CORE_ASSETS.map(async path=>{
-      try { const response=await fetch(path,{cache:'reload'}); if(response.ok) await cache.put(path,response); }
-      catch(error){ console.warn('Não foi possível armazenar',path,error); }
+      try {
+        const response=await fetch(path,{cache:'reload'});
+        if(response.ok) await cache.put(path,response);
+      } catch(error) {
+        console.warn('Não foi possível armazenar',path,error);
+      }
     }));
     await self.skipWaiting();
   })());
